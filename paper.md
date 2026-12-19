@@ -24,7 +24,7 @@ Michaël Perreault, ORCID 0009-0003-0017-7658, Independent researcher.
 
 **Keywords.** Pólya's conjecture; Dirichlet Laplacian; eigenvalue counting function; four-dimensional oblate spheroid; lifted Prüfer phase; Carlson symmetric elliptic integrals; Vaaler majorant; interval arithmetic; Lean 4.
 
-*Version 1.0, 2026-12-19. A DOI will be assigned on archival release. This work is licensed under CC BY 4.0; the accompanying code is MIT-licensed.*
+*Version 1.0.1, 2026-12-19. DOI: [doi:10.5281/zenodo.25419222](https://doi.org/10.5281/zenodo.25419222). This work is licensed under CC BY 4.0; the accompanying code is MIT-licensed.*
 
 # Introduction {#sec.intro}
 
@@ -422,7 +422,7 @@ A search of arXiv, OpenAlex, Crossref, Zenodo, GitHub, and Hexagon (19 December 
 
 # Code and data {#sec.code}
 
-The code and data are archived at https://github.com/mik-tf/polya-4d-oblate-spheroids; the archived DOI is added in version 1.0.1. The repository contains:
+The code and data are archived at https://github.com/mik-tf/polya-4d-oblate-spheroids (DOI: 10.5281/zenodo.25419222). The repository contains:
 
 - `code/`: nine directed-rounding C99 programs (eight certifiers for the interior tail, Carlson bridge, low-frequency strips, pancake floor, pancake slicing, thin tail, near-ball tail, and ball transfer, plus the exact-spectrum probe), the build and FMA-audit script `build_certs.sh`, the independent seam and SHA-256 verifier `verify_all_seams.py`, and the figure generator `make_figures.py`.
 - `results/`: all 18 certified result files (12 distinct byte contents, including six byte-identical `-O0`/`-O2` pairs, ball transfer, thin pancake slicing/tail/cover, four-band near-ball tail, and the 36-point exact-spectrum check), `SHA256SUMS.txt`, and `seam_coverage.json`.

@@ -2,7 +2,9 @@
 
 An unconditional computer-assisted proof that every four-dimensional oblate spheroid satisfies Pólya's inequality for Dirichlet Laplacian eigenvalues at every spectral parameter. The proof combines an exact four-dimensional half-integer meridian reduction, an $S^3$ lifted Prüfer phase identity, a 28-band unconditional all-$k$ lifted-Prüfer tail ($R_{\mathrm{tail}} \le 720$), an 891-strip zero-`libm` Carlson elliptic-integral bridge (260,332 adaptive backward $k$-march steps, global normalized slack floor $+0.01501$), thin-pancake and four-band near-ball boundary pillars, and a standalone zero-Mathlib Lean 4 assembly.
 
-Version 1.0, 2026-12-19. A DOI will be assigned on archival release.
+Version 1.0.1, 2026-12-19. DOI: [doi:10.5281/zenodo.25419222](https://doi.org/10.5281/zenodo.25419222).
+
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25419222.svg)](https://doi.org/10.5281/zenodo.25419222)
 
 ## Main Result
 
@@ -38,7 +40,7 @@ cd lean && lake build
 
 ## Cite as
 
-M. Perreault, "Pólya's Conjecture for Four-Dimensional Oblate Spheroids: Lifted Prüfer Bounds, Carlson Elliptic Certification and a Lean 4 Assembly", Version 1.0, 2026-12-19. https://github.com/mik-tf/polya-4d-oblate-spheroids (DOI to be added).
+M. Perreault, "Pólya's Conjecture for Four-Dimensional Oblate Spheroids: Lifted Prüfer Bounds, Carlson Elliptic Certification and a Lean 4 Assembly", Version 1.0, 2026-12-19. https://github.com/mik-tf/polya-4d-oblate-spheroids (DOI: [10.5281/zenodo.25419222](https://doi.org/10.5281/zenodo.25419222)).
 
 ## License
 
