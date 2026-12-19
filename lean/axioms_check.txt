@@ -1,0 +1,30 @@
+'Polya4DOblate.polya_4d_oblate_master_assembly' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Polya4DOblate.concrete_rat_consistency_witness' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Polya4DOblate.angular_integrand_u_mono' does not depend on any axioms
+'Polya4DOblate.radial_integrand_u_mono' does not depend on any axioms
+'Polya4DOblate.right_branch_shift_bound' depends on axioms: [propext]
+'Polya4DOblate.left_pair_midpoint_bound' depends on axioms: [propext]
+'Polya4DOblate.airy_eps_derivative_neg' depends on axioms: [propext]
+'Polya4DOblate.right_branch_prufer_g_bound_core' depends on axioms: [propext]
+'Polya4DOblate.fourth_mono' does not depend on any axioms
+'Polya4DOblate.dominating_spheroid_step' does not depend on any axioms
+'Polya4DOblate.backward_march_chain' does not depend on any axioms
+'Polya4DOblate.tail_bands_count' does not depend on any axioms
+'Polya4DOblate.tail_bands_all_ok' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Polya4DOblate.tail_bands_contiguous' depends on axioms: [propext]
+'Polya4DOblate.tail_bands_endpoints' does not depend on any axioms
+'Polya4DOblate.tail_bands_max_r0' does not depend on any axioms
+'Polya4DOblate.nearball_bands_count' does not depend on any axioms
+'Polya4DOblate.nearball_ball_transfer_overlap' does not depend on any axioms
+'Polya4DOblate.seam_breakpoint_count' does not depend on any axioms
+'Polya4DOblate.seam_strictly_increasing' depends on axioms: [propext]
+'Polya4DOblate.thin_overlap_180' does not depend on any axioms
+'Polya4DOblate.tail_bands_on_seam' depends on axioms: [propext]
+'Polya4DOblate.nearball_bands_on_seam' depends on axioms: [propext]
+'Polya4DOblate.seam_every_interval_owned' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Polya4DOblate.seam_owner_counts' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Polya4DOblate.bridge_total_strips_891' does not depend on any axioms
+'Polya4DOblate.bridge_total_steps_260332' does not depend on any axioms
+'Polya4DOblate.finite_k_low_strips_52' does not depend on any axioms
+'Polya4DOblate.cert_manifest_count' does not depend on any axioms
+'Polya4DOblate.cert_manifest_hashes_valid' depends on axioms: [propext, Classical.choice, Quot.sound]

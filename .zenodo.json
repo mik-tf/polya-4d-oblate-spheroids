@@ -1,0 +1,43 @@
+{
+  "title": "Pólya's Conjecture for Four-Dimensional Oblate Spheroids: Lifted Prüfer Bounds, Carlson Elliptic Certification and a Lean 4 Assembly",
+  "version": "1.0",
+  "upload_type": "publication",
+  "publication_type": "preprint",
+  "related_identifiers": [
+    {
+      "identifier": "https://github.com/mik-tf/polya-4d-oblate-spheroids",
+      "relation": "isSupplementedBy",
+      "scheme": "url"
+    },
+    {
+      "identifier": "10.5281/zenodo.25105974",
+      "relation": "references",
+      "scheme": "doi"
+    },
+    {
+      "identifier": "10.5281/zenodo.25262622",
+      "relation": "references",
+      "scheme": "doi"
+    }
+  ],
+  "description": "An unconditional computer-assisted proof that every four-dimensional oblate spheroid satisfies Pólya's Dirichlet eigenvalue inequality N_D(E_gamma, k^2) <= k^4 / 64 for all axis ratios gamma in (0, 1] and all k > 0. Separating variables in 4D oblate spheroidal coordinates reduces every SO(3) harmonic sector to the 3D oblate meridian ODEs at half-integer order mu = l + 1/2, and an S^3 Fourier-Helmholtz lift establishes the exact phase identity I(t_n) = n + 2 e(t_n). Combining opposite-parity left-branch pairing, self-certified right-branch Airy phase bounds, zero-subtraction curvature identities, and Vaaler majorants certifies an unconditional all-k tail across 28 contiguous pure-C99 zero-libm bands on [0.0055, 0.9700] with peak threshold R_tail <= 720. The intermediate interior [0.1000, 0.9700] is closed by a zero-libm Carlson elliptic-integral bridge (891 strips, 260,332 adaptive backward k-march steps, global normalized slack floor +0.01501), joined without gap to a thin-pancake pillar on (0, 1/180], 52 low-frequency strips, and a 4D ball-transfer and four-band near-ball pillar on [0.9450, 1]. All nine C99 programs use directed rounding and zero FMA instructions, with byte-identical -O0 and -O2 outputs across all six compiled pairs; the thin-pancake and near-ball asymptotic boundary tails are hybrid certificates combining directed-rounding C99 evaluation of all 4D terms with transferred 3D oblate mpmath.iv constants from 10.5281/zenodo.25262622. An exact-spectrum cross-check over 36 test points verifies 4,637,656 eigenvalues with zero violations. A standalone zero-Mathlib Lean 4 (v4.36.0) assembly checks the algebraic lifted-Prüfer lemmas, the 34-breakpoint seam cover, the 18-file SHA-256 digest manifest, and the global case-split theorem with zero sorry and standard axioms only.",
+  "creators": [
+    {
+      "name": "Perreault, Michaël",
+      "orcid": "0009-0003-0017-7658",
+      "affiliation": "Independent researcher"
+    }
+  ],
+  "license": "cc-by-4.0",
+  "keywords": [
+    "Pólya's conjecture",
+    "Dirichlet Laplacian",
+    "eigenvalue counting function",
+    "four-dimensional oblate spheroid",
+    "lifted Prüfer phase",
+    "Carlson symmetric elliptic integrals",
+    "interval arithmetic",
+    "Lean 4"
+  ],
+  "language": "eng"
+}

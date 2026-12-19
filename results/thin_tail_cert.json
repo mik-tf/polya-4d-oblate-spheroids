@@ -1,0 +1,15 @@
+{
+  "certificate": "polya_4d_oblate_thin_tail",
+  "kind": "HYBRID: C99 directed rounding (4D thin-pancake room and transfer Q) + 3D oblate mpmath.iv constants imported from [Per26c]",
+  "pairs": [
+    {"case": "g1=1/190,x0=79,ms=100,asep=1.5", "g1": 0.005263157894736842, "x0": 79, "X0": 1688, "ms": 100, "asep": 1.5,
+      "sep_ub": 2.0024370014e-02, "first_row_ub": 1.0648124620e-05, "botg_ub": 2.4502607172e-03, "msum_ub": 2.9645665214e-04, "Q_ub": 1.0011851850811977, "v_sep_bot_axis4_ub": 2.5261900811e-02,
+      "room_lo": 2.7186243863e-02, "margin_lo": 1.9243430529e-03, "fits": true},
+    {"case": "g1=1/180,x0=500,ms=100,asep=1.5", "g1": 0.0055555555555555558, "x0": 500, "X0": 1527, "ms": 100, "asep": 1.5,
+      "sep_ub": 2.1863421598e-02, "first_row_ub": 1.2921459774e-05, "botg_ub": 2.6449342096e-03, "msum_ub": 3.2772894373e-04, "Q_ub": 1.0013101865611318, "v_sep_bot_axis4_ub": 2.7529962611e-02,
+      "room_lo": 2.7558267175e-02, "margin_lo": 2.8304564488e-05, "fits": true}
+  ],
+  "largest_fitting_g1": 0.0055555555555555558, "its_x0": 500,
+  "n_check": 905,
+  "n_fail": 0
+}

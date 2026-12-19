@@ -1,0 +1,27 @@
+{
+  "certificate": "polya_4d_oblate_ball_transfer",
+  "method": "C99 fenv directed rounding, interval arccos via half-angle atan series, FLPS (3.2) Bessel zero bound with nu=l+1 and multiplicity (l+1)^2, geometric mu grid",
+  "interval_selftest_ok": true, "U(14.6)": 1, "U(15)": 1,
+  "mu_start": 14.68, "mu_top": 1000000.0, "grid_ratio_h": 0.0002, "cells": 55651,
+  "max_U_over_W_cellwise": 0.995345948, "at_mu": 988530.040808, "max_U_over_W_for_mu_ge_1000": 0.995345948,
+  "rows": [
+    {"gamma_lo": 0.995, "gamma_lo_double": 0.99499999999999999, "mu_certified": 858539.878447, "lambda_covered_all_gamma_ge_gamma_lo": 856390.839, "reached_mu_top": false, "max_ratio_in_range": 0.994974352},
+    {"gamma_lo": 0.99, "gamma_lo_double": 0.98999999999999999, "mu_certified": 224969.998363, "lambda_covered_all_gamma_ge_gamma_lo": 223842.322, "reached_mu_top": false, "max_ratio_in_range": 0.989959540},
+    {"gamma_lo": 0.98, "gamma_lo_double": 0.97999999999999998, "mu_certified": 51858.237465, "lambda_covered_all_gamma_ge_gamma_lo": 51337.035, "reached_mu_top": false, "max_ratio_in_range": 0.979247493},
+    {"gamma_lo": 0.97, "gamma_lo_double": 0.96999999999999997, "mu_certified": 24942.844397, "lambda_covered_all_gamma_ge_gamma_lo": 24565.852, "reached_mu_top": false, "max_ratio_in_range": 0.969495552},
+    {"gamma_lo": 0.9675, "gamma_lo_double": 0.96750000000000002, "mu_certified": 17818.203778, "lambda_covered_all_gamma_ge_gamma_lo": 17526.266, "reached_mu_top": false, "max_ratio_in_range": 0.967356006},
+    {"gamma_lo": 0.965, "gamma_lo_double": 0.96499999999999996, "mu_certified": 17486.383610, "lambda_covered_all_gamma_ge_gamma_lo": 17177.646, "reached_mu_top": false, "max_ratio_in_range": 0.964267852},
+    {"gamma_lo": 0.9625, "gamma_lo_double": 0.96250000000000002, "mu_certified": 14414.603376, "lambda_covered_all_gamma_ge_gamma_lo": 14141.747, "reached_mu_top": false, "max_ratio_in_range": 0.961739204},
+    {"gamma_lo": 0.96, "gamma_lo_double": 0.95999999999999996, "mu_certified": 11386.920736, "lambda_covered_all_gamma_ge_gamma_lo": 11156.858, "reached_mu_top": false, "max_ratio_in_range": 0.957823517},
+    {"gamma_lo": 0.9575, "gamma_lo_double": 0.95750000000000001, "mu_certified": 11141.396354, "lambda_covered_all_gamma_ge_gamma_lo": 10902.071, "reached_mu_top": false, "max_ratio_in_range": 0.957153844},
+    {"gamma_lo": 0.955, "gamma_lo_double": 0.95499999999999996, "mu_certified": 10951.421798, "lambda_covered_all_gamma_ge_gamma_lo": 10702.178, "reached_mu_top": false, "max_ratio_in_range": 0.954954444},
+    {"gamma_lo": 0.95, "gamma_lo_double": 0.94999999999999995, "mu_certified": 6224.703339, "lambda_covered_all_gamma_ge_gamma_lo": 6067.090, "reached_mu_top": false, "max_ratio_in_range": 0.949742982},
+    {"gamma_lo": 0.93, "gamma_lo_double": 0.93000000000000004, "mu_certified": 3877.432154, "lambda_covered_all_gamma_ge_gamma_lo": 3739.260, "reached_mu_top": false, "max_ratio_in_range": 0.927564665},
+    {"gamma_lo": 0.90, "gamma_lo_double": 0.90000000000000002, "mu_certified": 1622.324904, "lambda_covered_all_gamma_ge_gamma_lo": 1539.072, "reached_mu_top": false, "max_ratio_in_range": 0.894127037},
+    {"gamma_lo": 0.85, "gamma_lo_double": 0.84999999999999997, "mu_certified": 541.273822, "lambda_covered_all_gamma_ge_gamma_lo": 499.029, "reached_mu_top": false, "max_ratio_in_range": 0.844512950},
+    {"gamma_lo": 0.80, "gamma_lo_double": 0.80000000000000004, "mu_certified": 398.041402, "lambda_covered_all_gamma_ge_gamma_lo": 356.019, "reached_mu_top": false, "max_ratio_in_range": 0.797206946},
+    {"gamma_lo": 0.70, "gamma_lo_double": 0.69999999999999995, "mu_certified": 122.079712, "lambda_covered_all_gamma_ge_gamma_lo": 102.139, "reached_mu_top": false, "max_ratio_in_range": 0.699808226},
+    {"gamma_lo": 0.60, "gamma_lo_double": 0.59999999999999997, "mu_certified": 57.039858, "lambda_covered_all_gamma_ge_gamma_lo": 44.182, "reached_mu_top": false, "max_ratio_in_range": 0.552760833},
+    {"gamma_lo": 0.50, "gamma_lo_double": 0.5, "mu_certified": 40.261075, "lambda_covered_all_gamma_ge_gamma_lo": 28.468, "reached_mu_top": false, "max_ratio_in_range": 0.472869122}
+  ]
+}

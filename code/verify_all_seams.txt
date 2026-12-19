@@ -1,0 +1,30 @@
+{
+  "complete_proof": true,
+  "checks_passed": {
+    "sha256_and_lean_manifest": true,
+    "o0_o2_byte_identity": true,
+    "pillar1_thin_pancake": true,
+    "tail_28_and_lean_table": true,
+    "pillar2_lowk_52_strips": true,
+    "pillar3_bridge_891_strips": true,
+    "pillar4_nearball_all_4_bands": true,
+    "probe36_exact_spectrum": true
+  },
+  "sha256_files_verified": 18,
+  "distinct_certificate_contents": 12,
+  "o0_o2_pairs_byte_identical": 6,
+  "lifted_prufer_tail_bands": 28,
+  "nearball_tail_bands": 4,
+  "peak_tail_radius": 720,
+  "finite_k_low_strips": 52,
+  "bridge_strips": 891,
+  "bridge_march_steps": 260332,
+  "bridge_global_min_dk": 0.2443,
+  "bridge_global_min_slack_over_k3": 0.01501,
+  "probe36_points": 36,
+  "probe36_total_eigenvalues": 4637656,
+  "probe36_violations": 0,
+  "lean_manifest_matches": true,
+  "lean_tail_bands_match": true
+}
+ALL SEAM, PARITY, SHA-256, PILLAR, AND LEAN TABLE CHECKS PASSED.

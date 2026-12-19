@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use this work, please cite it as below."
+title: "Pólya's Conjecture for Four-Dimensional Oblate Spheroids: Lifted Prüfer Bounds, Carlson Elliptic Certification and a Lean 4 Assembly"
+type: article
+authors:
+  - family-names: Perreault
+    given-names: Michaël
+    orcid: "https://orcid.org/0009-0003-0017-7658"
+    affiliation: "Independent researcher"
+date-released: "2026-12-19"
+version: "1.0"
+repository-code: "https://github.com/mik-tf/polya-4d-oblate-spheroids"
+license: CC-BY-4.0
+keywords:
+  - "Pólya's conjecture"
+  - "Dirichlet Laplacian"
+  - "eigenvalue counting function"
+  - "four-dimensional oblate spheroid"
+  - "lifted Prüfer phase"
+  - "Carlson symmetric elliptic integrals"
+  - "interval arithmetic"
+  - "Lean 4"

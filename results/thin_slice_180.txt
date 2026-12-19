@@ -1,0 +1,1 @@
+pancake_slice: g0=0.0055555555555555558 (double 0x1.6c16c16c16c18p-8) K=24 h=1/1000 x in [11.000000, 72.500000]: FULL cells=1887 terms=78183 max RHS/W=0.999702842 at x1=72.381693 min margin=0.000297159 certified up to x=72.500000000
