@@ -28,24 +28,120 @@
  * Usage:
  *   ./cert32 g_lo g_hi R0 [NSUB] [NU]
  */
-#include <fenv.h>
-#include <math.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 
-static volatile double PI_LO = 3.141592653589793;   /* < pi */
-static volatile double PI_HI = 3.1415926535897936;  /* > pi */
+/* Direct SSE2 MXCSR directed rounding (zero libm fenv dependency, FTZ=0, DAZ=0) */
+#define FE_TONEAREST 0x0000
+#define FE_DOWNWARD  0x2000
+#define FE_UPWARD    0x4000
 
-/* ---- Pure FE_UPWARD outward-rounded arithmetic (ZERO fesetround inside certify_strip!) ---- */
-static inline double dn_add(double a, double b) { return -((-a) + (-b)); }
-static inline double dn_sub(double a, double b) { return -((-a) + b); }
-static inline double dn_mul(double a, double b) { return -((-a) * b); }
-static inline double dn_div(double a, double b) { return -((-a) / b); }
+static inline int sse_fegetround(void) {
+    uint32_t m;
+    __asm__ __volatile__("stmxcsr %0" : "=m"(m) : : "memory");
+    return (int)(m & 0x6000u);
+}
+
+static inline int sse_fesetround(int rm) {
+    uint32_t m;
+    __asm__ __volatile__("stmxcsr %0" : "=m"(m) : : "memory");
+    m = (m & ~0xE040u) | ((uint32_t)rm & 0x6000u); /* keep DAZ=0, FTZ=0 */
+    __asm__ __volatile__("ldmxcsr %0" : : "m"(m) : "memory");
+    return 0;
+}
+
+#define fegetround() sse_fegetround()
+#define fesetround(rm) sse_fesetround(rm)
+
+static volatile double PI_LO = 3.141592653589793115997963468544185161590576171875;  /* <= pi */
+static volatile double PI_HI = 3.141592653589793560087173318606801331043243408203;  /* >= pi */
+
+/* ---- SSE2 pure software directed rounding (ZERO hardware sqrtsd, ZERO x87, ZERO libm!) ---- */
+static inline double bd(double x) {
+    __asm__ __volatile__("" : "+x"(x) : : "memory");
+    return x;
+}
+
+/* Helpers valid in ANY fesetround mode using explicit FE_UPWARD block? No: below keep single-mode FE_UPWARD fast helpers + exact dn/up sqrt! */
+static inline double dn_add(double a, double b) { return -bd(bd(-a) + bd(-b)); }
+static inline double dn_sub(double a, double b) { return -bd(bd(-a) + b); }
+static inline double dn_mul(double a, double b) { return -bd(bd(-a) * b); }
+static inline double dn_div(double a, double b) { return -bd(bd(-a) / b); }
+static inline double up_add_u(double a, double b) { return bd(bd(a) + bd(b)); }
+static inline double up_mul_u(double a, double b) { return bd(bd(a) * bd(b)); }
+static inline double up_div_u(double a, double b) { return bd(bd(a) / bd(b)); }
+
+static inline double next_down_pos(double x) {
+    if (x <= 0.0) return 0.0;
+    union { double d; uint64_t u; } v;
+    v.d = x; v.u -= 1ULL; return v.d;
+}
+static inline double next_up_pos(double x) {
+    if (x < 0.0) return 0.0;
+    union { double d; uint64_t u; } v;
+    v.d = x; if (v.u == 0ULL) { v.u = 1ULL; return v.d; }
+    v.u += 1ULL; return v.d;
+}
+
+/* Pure software sqrt (bit-level exponent halving + 6 Heron steps + exact directed verification).
+ * Assumes caller only cares that up_sqrt(a)^2 >= a (in FE_UPWARD) and dn_sqrt(a)^2 <= a (checked via mul).
+ * Safe under ANY rounding mode because checks use explicit FE_UPWARD/negation! */
+static double sw_sqrt_approx(double x) {
+    if (!(x > 0.0)) return 0.0;
+    union { double d; uint64_t u; } v;
+    v.d = x;
+    int64_t se = (int64_t)((v.u >> 52) & 0x7FFULL) - 1023;
+    int64_t he = (se >= 0) ? (se / 2) : ((se - 1) / 2);
+    v.u = ((uint64_t)(he + 1023) << 52) | ((v.u & 0x000FFFFFFFFFFFFFULL) >> 1);
+    double y = v.d;
+    for (int i = 0; i < 6; i++) {
+        y = 0.5 * (y + x / y);
+    }
+    return y;
+}
+
+/* Assumes FE_UPWARD is active! */
+static inline double up_sqrt(double a) {
+    if (!(a > 0.0)) return 0.0;
+    double y = sw_sqrt_approx(a);
+    while (dn_mul(y, y) < a) y = next_up_pos(y);
+    double yp = next_down_pos(y);
+    while (yp > 0.0 && dn_mul(yp, yp) >= a) { y = yp; yp = next_down_pos(y); }
+    return y;
+}
+
 static inline double dn_sqrt(double a) {
     if (!(a > 0.0)) return 0.0;
-    double s = sqrt(a);
-    return -((-a) / s);
+    double y = sw_sqrt_approx(a);
+    while (up_mul_u(y, y) > a) y = next_down_pos(y);
+    double yn = next_up_pos(y);
+    while (up_mul_u(yn, yn) <= a) { y = yn; yn = next_up_pos(y); }
+    return y;
 }
+
+/* Rounding-mode-safe sqrt wrappers for startup loops that toggle fesetround */
+static double sw_sqrt_up_safe(double a) {
+    int old = fegetround();
+    fesetround(FE_UPWARD);
+    double r = up_sqrt(a);
+    fesetround(old);
+    return r;
+}
+
+static int sw_floor_int(double x) {
+    long long k = (long long)x;
+    if ((double)k > x) k--;
+    return (int)k;
+}
+
+static int sw_ceil_int(double x) {
+    long long k = (long long)x;
+    if ((double)k < x) k++;
+    return (int)k;
+}
+
+#define sqrt(x) sw_sqrt_up_safe(x)
 
 typedef struct { double lo, hi; } iv;
 
@@ -91,8 +187,90 @@ static inline iv iv_div(iv a, iv b) {
 static inline iv iv_sqrt(iv a) {
     iv r;
     r.lo = dn_sqrt(a.lo);
-    r.hi = (a.hi > 0.0) ? sqrt(a.hi) : 0.0;
+    r.hi = (a.hi > 0.0) ? up_sqrt(a.hi) : 0.0;
     return r;
+}
+
+/* Pure FE_UPWARD, zero-libm outward-rounded sin(x) and cos(x) for x in [0, pi/2] */
+static iv iv_sin_q1(iv x) {
+    if (x.lo < 0.0) x.lo = 0.0;
+    if (x.hi <= 0.0) return iv_pt(0.0);
+    iv x2 = iv_mul(x, x);
+    iv term = x, sum = x;
+    for (int k = 1; k <= 11; k++) {
+        double d = (double)(2 * k) * (double)(2 * k + 1);
+        term = iv_div(iv_mul(term, x2), iv_pt(d));
+        if (k & 1) sum = iv_sub(sum, term);
+        else       sum = iv_add(sum, term);
+    }
+    iv rem = iv_div(iv_mul(term, x2), iv_pt(24.0 * 25.0));
+    iv r = { dn_sub(sum.lo, rem.hi), up_add_u(sum.hi, rem.hi) };
+    if (r.lo < 0.0) r.lo = 0.0;
+    if (r.hi > 1.0) r.hi = 1.0;
+    return r;
+}
+
+static iv iv_cos_q1(iv x) {
+    if (x.lo < 0.0) x.lo = 0.0;
+    if (x.hi <= 0.0) return iv_pt(1.0);
+    iv x2 = iv_mul(x, x);
+    iv term = iv_pt(1.0), sum = iv_pt(1.0);
+    for (int k = 1; k <= 11; k++) {
+        double d = (double)(2 * k - 1) * (double)(2 * k);
+        term = iv_div(iv_mul(term, x2), iv_pt(d));
+        if (k & 1) sum = iv_sub(sum, term);
+        else       sum = iv_add(sum, term);
+    }
+    iv rem = iv_div(iv_mul(term, x2), iv_pt(23.0 * 24.0));
+    iv r = { dn_sub(sum.lo, rem.hi), up_add_u(sum.hi, rem.hi) };
+    if (r.lo < 0.0) r.lo = 0.0;
+    if (r.hi > 1.0) r.hi = 1.0;
+    return r;
+}
+
+static iv iv_sin_0pi(iv x) {
+    iv pi = {PI_LO, PI_HI};
+    iv hp = {dn_mul(0.5, PI_LO), up_mul_u(0.5, PI_HI)};
+    if (x.hi <= hp.lo) return iv_sin_q1(x);
+    if (x.lo >= hp.hi) {
+        iv y = iv_sub(pi, x);
+        if (y.lo < 0.0) y.lo = 0.0;
+        return iv_sin_q1(y);
+    }
+    iv a = iv_sin_q1((iv){x.lo < 0.0 ? 0.0 : x.lo, hp.hi});
+    iv y = iv_sub(pi, (iv){hp.lo, x.hi});
+    if (y.lo < 0.0) y.lo = 0.0;
+    iv b = iv_sin_q1(y);
+    return (iv){ a.lo < b.lo ? a.lo : b.lo, 1.0 };
+}
+
+static iv iv_cos_0pi(iv x) {
+    iv pi = {PI_LO, PI_HI};
+    iv hp = {dn_mul(0.5, PI_LO), up_mul_u(0.5, PI_HI)};
+    if (x.hi <= hp.lo) return iv_cos_q1(x);
+    if (x.lo >= hp.hi) {
+        iv y = iv_sub(pi, x);
+        if (y.lo < 0.0) y.lo = 0.0;
+        iv c = iv_cos_q1(y);
+        return (iv){ -c.hi, -c.lo };
+    }
+    iv a = iv_cos_q1((iv){x.lo < 0.0 ? 0.0 : x.lo, hp.hi});
+    iv y = iv_sub(pi, (iv){hp.lo, x.hi});
+    if (y.lo < 0.0) y.lo = 0.0;
+    iv b = iv_cos_q1(y);
+    return (iv){ -b.hi, a.hi };
+}
+
+/* Outward sin(x) for x in [-pi, pi] (pure FE_UPWARD!) */
+static iv iv_sin_negpi_pi(iv x) {
+    if (x.lo >= 0.0) return iv_sin_0pi(x);
+    if (x.hi <= 0.0) {
+        iv s = iv_sin_0pi((iv){ -x.hi, -x.lo });
+        return (iv){ -s.hi, -s.lo };
+    }
+    iv neg = iv_sin_0pi((iv){ 0.0, -x.lo });
+    iv pos = iv_sin_0pi((iv){ 0.0, x.hi });
+    return (iv){ -neg.hi, pos.hi };
 }
 
 /* Pure FE_UPWARD, zero-libm cube root bounds via 56-step bisection */
@@ -203,8 +381,11 @@ static int verify_eup_table(void) {
 
         double v = 0.0;
         for (int i = 0; i < N1; i++) {
-            fesetround(FE_UPWARD);   double x_hi = x0 + (-(double)i * dx_dn);
-            fesetround(FE_DOWNWARD); double x_lo = x0 - (double)(i + 1) * dx_up;
+            fesetround(FE_UPWARD);
+            double x_hi = x0 + (-(double)i * dx_dn);
+            double step_up = (double)(i + 1) * dx_up;
+            fesetround(FE_DOWNWARD);
+            double x_lo = x0 - step_up;
             if (x_lo < 0.0) x_lo = 0.0;
             fesetround(FE_UPWARD);   double ex1 = 0.5 * eps * x_hi, ex2 = 2.0 * eps * x_hi;
             fesetround(FE_DOWNWARD);
@@ -297,12 +478,16 @@ static int verify_c1_vdc(void) {
             fesetround(FE_DOWNWARD); double arg_lo = (2.0 * PI_LO) * (u1_a - tb2_up);
             double sh;
             if (arg_lo <= 0.5 * PI_HI && arg_hi >= 0.5 * PI_LO) sh = 1.0;
-            else {
-                fesetround(FE_TONEAREST);
-                double s1 = sin(arg_lo), s2 = sin(arg_hi);
-                double sm = s1 > s2 ? s1 : s2;
+            else if (arg_hi <= 0.5 * PI_LO) {
                 fesetround(FE_UPWARD);
-                sh = sm + 1e-14; if (sh > 1.0) sh = 1.0;
+                sh = (arg_hi <= 0.0) ? 0.0 : iv_sin_q1(iv_pt(arg_hi)).hi;
+                if (sh > 1.0) sh = 1.0;
+            } else {
+                fesetround(FE_UPWARD);
+                double y_hi = up_add_u(PI_HI, -arg_lo);
+                if (y_hi < 0.0) y_hi = 0.0;
+                sh = iv_sin_q1(iv_pt(y_hi)).hi;
+                if (sh > 1.0) sh = 1.0;
             }
             fesetround(FE_UPWARD);
             if (sh > 0.0) acc_up += sh * dt_up;
@@ -349,24 +534,25 @@ static void init_tables(void) {
     }
     double s_lo_arr[NQ / 2 + 1], s_hi_arr[NQ / 2 + 1];
     double c_lo_arr[NQ / 2 + 1], c_hi_arr[NQ / 2 + 1];
-    for (int i = 0; i <= NQ / 2; i++) {
-        volatile double tl = (i == NQ / 2) ? (0.25 * PI_LO) : th_exact[i];
-        volatile double th = (i == NQ / 2) ? (0.25 * PI_HI) : th_exact[i];
-        s_lo_arr[i] = sin(tl);
-        s_hi_arr[i] = sin(th);
-        c_hi_arr[i] = cos(tl);
-        c_lo_arr[i] = cos(th);
-    }
-
     fesetround(FE_UPWARD);
     for (int i = 0; i <= NQ / 2; i++) {
-        sin_lo[i] = dn_sub(s_lo_arr[i], 1e-14); if (sin_lo[i] < 0.0 || i == 0) sin_lo[i] = 0.0;
-        cos_lo[i] = dn_sub(c_lo_arr[i], 1e-14); if (cos_lo[i] < 0.0) cos_lo[i] = 0.0;
+        iv th_iv = (i == NQ / 2) ? (iv){ dn_mul(0.25, PI_LO), up_mul_u(0.25, PI_HI) }
+                                 : iv_pt(th_exact[i]);
+        iv sv = iv_sin_q1(th_iv);
+        iv cv = iv_cos_q1(th_iv);
+        s_lo_arr[i] = sv.lo;
+        s_hi_arr[i] = sv.hi;
+        c_lo_arr[i] = cv.lo;
+        c_hi_arr[i] = cv.hi;
+    }
+
+    for (int i = 0; i <= NQ / 2; i++) {
+        sin_lo[i] = (i == 0) ? 0.0 : s_lo_arr[i];
+        cos_lo[i] = c_lo_arr[i];
         sin2_lo[i] = dn_mul(sin_lo[i], sin_lo[i]);
         cos2_lo[i] = dn_mul(cos_lo[i], cos_lo[i]);
-        sin_hi[i] = s_hi_arr[i] + 1e-14; if (sin_hi[i] > 1.0) sin_hi[i] = 1.0;
-        if (i == 0) sin_hi[i] = 0.0;
-        cos_hi[i] = c_hi_arr[i] + 1e-14; if (cos_hi[i] > 1.0 || i == 0) cos_hi[i] = 1.0;
+        sin_hi[i] = (i == 0) ? 0.0 : s_hi_arr[i];
+        cos_hi[i] = (i == 0) ? 1.0 : c_hi_arr[i];
         sin2_hi[i] = sin_hi[i] * sin_hi[i];
         cos2_hi[i] = cos_hi[i] * cos_hi[i];
         omcos_lo[i] = dn_sub(1.0, cos_hi[i]); if (omcos_lo[i] < 0.0) omcos_lo[i] = 0.0;
@@ -392,16 +578,23 @@ static void init_tables(void) {
         dth_lo[NQ - 1 - j] = dl; dth_hi[NQ - 1 - j] = dh;
     }
 
-    for (int H = 1; H <= HMAX; H++) {
-        for (int h = 1; h <= H; h++) {
-            fesetround(FE_TONEAREST);
-            double t = (double)h / (double)(H + 1);
-            double J = M_PI * t * (1.0 - t) / tan(M_PI * t) + t;
-            double a = J / (M_PI * (double)h);
-            double b = (1.0 - t) / (double)(H + 1);
-            double amp = sqrt(a * a + b * b);
-            fesetround(FE_UPWARD);
-            vaaler_A_up[H][h] = amp * (1.0 + 1e-12) + 1e-15;
+    fesetround(FE_UPWARD);
+    {
+        iv pi_iv = {PI_LO, PI_HI};
+        for (int H = 1; H <= HMAX; H++) {
+            for (int h = 1; h <= H; h++) {
+                iv t = { dn_div((double)h, (double)(H + 1)), up_div_u((double)h, (double)(H + 1)) };
+                iv omt = iv_sub(iv_pt(1.0), t);
+                iv ang = iv_mul(pi_iv, t);
+                iv s_iv = iv_sin_0pi(ang);
+                iv c_iv = iv_cos_0pi(ang);
+                iv cot_term = iv_div(iv_mul(ang, iv_mul(omt, c_iv)), s_iv);
+                iv J = iv_add(cot_term, t);
+                iv a = iv_div(J, iv_mul(pi_iv, iv_pt((double)h)));
+                iv b = iv_div(omt, iv_pt((double)(H + 1)));
+                iv amp = iv_sqrt(iv_add(iv_mul(a, a), iv_mul(b, b)));
+                vaaler_A_up[H][h] = amp.hi;
+            }
         }
     }
     fesetround(FE_UPWARD);
@@ -914,8 +1107,8 @@ static double exp_sum_over_k_up(double s_lo_dn, double s_hi_up, int h, double rh
     double hrho_dn = dn_mul((double)h, rho_tilde_dn);
     double sqrt_hrhoR_dn = dn_sqrt(dn_mul(hrho_dn, R0));
 
-    int m0 = (int)floor(A + 0.5);
-    int m1 = (int)ceil(B - 0.5);
+    int m0 = sw_floor_int(A + 0.5);
+    int m1 = sw_ceil_int(B - 0.5);
     double tot = 0.0;
     for (int m = m0; m <= m1; m++) {
         double a = A > (m - 0.5) ? A : (m - 0.5);

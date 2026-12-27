@@ -31,10 +31,10 @@
  *   c increases in g), so N(E_g, k) <= N(E_{g_b}, t k) <= N_ub(g_b, t K1) for k <= K1 and Polya holds on
  *   [K0, K1] when N_ub <= K0^4/64. The march sets K0 = (64 N_ub)^{1/4} (upward), then K1 := K0.
  *
- * All rounding upward (FE_UPWARD global, dn_* by negation); libm sin/cos/atan2/pow only in
- * FE_TONEAREST with explicit padding or exact self-verification. Deterministic: stdout carries no timing.
- * Build: gcc -std=c99 -D_XOPEN_SOURCE=700 -O2 -fopenmp -frounding-math -fno-fast-math -ffp-contract=off
- *        -mno-fma -o p25cert polya_4d_oblate_lowk_cert.c -lm
+ * All rounding upward (FE_UPWARD global via SSE2 MXCSR / fenv, dn_* by negation); zero libm calls,
+ * zero hwsqrt, zero x87, zero FMA. Deterministic: stdout carries no timing.
+ * Build: gcc -std=c99 -D_XOPEN_SOURCE=700 -mfpmath=sse -msse2 -fopenmp -frounding-math
+ *        -fno-fast-math -ffp-contract=off -mno-fma -fno-builtin -O2 polya_4d_oblate_lowk_cert.c -o p25cert
  * Usage: p25cert eval  <gamma> <k> [slab] [threads] [tol] [tol_fine] [slab_fine] [tau] [tau_z]
  *        p25cert cover <g_a> <g_b> <k_start> <k_end> [slab] [threads] [tol] [tol_fine] [slab_fine] [tau] [tau_z]
  *        Production setting: slab 1, tol 1e-3, tol_fine 1e-7, slab_fine 8, tau 0.2, tau_z 0.01.
@@ -42,58 +42,193 @@
  */
 #pragma STDC FENV_ACCESS ON
 
-#include <fenv.h>
-#include <float.h>
-#include <math.h>
-#include <omp.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <omp.h>
+
+/* Direct SSE2 MXCSR directed rounding (zero libm fenv dependency, FTZ=0, DAZ=0) */
+#define FE_TONEAREST 0x0000
+#define FE_DOWNWARD  0x2000
+#define FE_UPWARD    0x4000
+
+static inline int sse_fesetround(int rm) {
+    uint32_t m;
+    __asm__ __volatile__("stmxcsr %0" : "=m"(m) : : "memory");
+    m = (m & ~0xE040u) | ((uint32_t)rm & 0x6000u); /* keep DAZ=0, FTZ=0 */
+    __asm__ __volatile__("ldmxcsr %0" : : "m"(m) : "memory");
+    return 0;
+}
+
+#define fesetround(rm) sse_fesetround(rm)
 
 /* Certified IEEE-754 bounds on pi */
-static const double PI_LO = 3.141592653589793115997963468544185161590576171875; /* <= pi */
-static const double PI_UP = 3.141592653589793560087173318606801331043243408203; /* >= pi */
+static volatile double PI_LO = 3.141592653589793115997963468544185161590576171875; /* <= pi */
+static volatile double PI_UP = 3.141592653589793560087173318606801331043243408203; /* >= pi */
 
-/* All arithmetic helpers assume FE_UPWARD is active unless switching briefly to FE_TONEAREST for libm/IO */
-static inline double up_add(double a, double b) { return a + b; }
-static inline double dn_add(double a, double b) { return -((-a) + (-b)); }
-static inline double up_sub(double a, double b) { return a - b; }
-static inline double dn_sub(double a, double b) { return -(b - a); }
-static inline double up_mul(double a, double b) { return a * b; }
-static inline double dn_mul(double a, double b) { return -((-a) * b); }
-static inline double up_div(double a, double b) { return a / b; }           /* b > 0 */
-static inline double dn_div(double a, double b) { return -((-a) / b); }     /* b > 0 */
+/* SSE2 register barrier + FE_UPWARD directed-rounding helpers */
+static inline double bd(double x) {
+    __asm__ __volatile__("" : "+x"(x) : : "memory");
+    return x;
+}
+static inline double up_add(double a, double b) { return bd(bd(a) + bd(b)); }
+static inline double dn_add(double a, double b) { return -bd(bd(-a) + bd(-b)); }
+static inline double up_sub(double a, double b) { return bd(bd(a) - bd(b)); }
+static inline double dn_sub(double a, double b) { return -bd(bd(-a) + bd(b)); }
+static inline double up_mul(double a, double b) { return bd(bd(a) * bd(b)); }
+static inline double dn_mul(double a, double b) { return -bd(bd(-a) * bd(b)); }
+static inline double up_div(double a, double b) { return bd(bd(a) / bd(b)); }           /* b > 0 */
+static inline double dn_div(double a, double b) { return -bd(bd(-a) / bd(b)); }         /* b > 0 */
 
-/* Self-verifying sqrt bounds (zero trust in libm rounding mode) */
+static inline double sw_fabs(double x) { return x < 0.0 ? -x : x; }
+static inline int sw_ceil_int(double x) {
+    long long k = (long long)x;
+    if ((double)k < x) k++;
+    return (int)k;
+}
+
+static inline double next_down_pos(double x) {
+    if (x <= 0.0) return 0.0;
+    union { double d; uint64_t u; } v;
+    v.d = x; v.u -= 1ULL; return v.d;
+}
+static inline double next_up_pos(double x) {
+    if (x < 0.0) return 0.0;
+    union { double d; uint64_t u; } v;
+    v.d = x; if (v.u == 0ULL) { v.u = 1ULL; return v.d; }
+    v.u += 1ULL; return v.d;
+}
+
+static double sw_sqrt_approx(double x) {
+    if (!(x > 0.0)) return 0.0;
+    union { double d; uint64_t u; } v;
+    v.d = x;
+    int64_t se = (int64_t)((v.u >> 52) & 0x7FFULL) - 1023;
+    int64_t he = (se >= 0) ? (se / 2) : ((se - 1) / 2);
+    v.u = ((uint64_t)(he + 1023) << 52) | ((v.u & 0x000FFFFFFFFFFFFFULL) >> 1);
+    double y = v.d;
+    for (int i = 0; i < 6; i++) y = 0.5 * (y + x / y);
+    return y;
+}
+
+/* Pure software certified sqrt bounds (ZERO sqrtsd, ZERO libm!) */
 static inline double up_sqrt(double a) {
     if (a <= 0.0) return 0.0;
-    double s = sqrt(a);
-    while (dn_mul(s, s) < a) s = nextafter(s, INFINITY);
-    return s;
+    double y = sw_sqrt_approx(a);
+    while (dn_mul(y, y) < a) y = next_up_pos(y);
+    double yp = next_down_pos(y);
+    while (yp > 0.0 && dn_mul(yp, yp) >= a) { y = yp; yp = next_down_pos(y); }
+    return y;
 }
 
 static inline double dn_sqrt(double a) {
     if (a <= 0.0) return 0.0;
-    double s = sqrt(a);
-    while (s > 0.0 && up_mul(s, s) > a) s = nextafter(s, 0.0);
-    return s;
+    double y = sw_sqrt_approx(a);
+    while (up_mul(y, y) > a) y = next_down_pos(y);
+    double yn = next_up_pos(y);
+    while (up_mul(yn, yn) <= a) { y = yn; yn = next_up_pos(y); }
+    return y;
+}
+
+typedef struct { double lo, hi; } iv_t;
+static inline iv_t iv_pt(double x) { iv_t r = {x, x}; return r; }
+static inline iv_t iv_add(iv_t a, iv_t b) { return (iv_t){ dn_add(a.lo, b.lo), up_add(a.hi, b.hi) }; }
+static inline iv_t iv_sub(iv_t a, iv_t b) { return (iv_t){ dn_sub(a.lo, b.hi), up_sub(a.hi, b.lo) }; }
+static inline iv_t iv_mul(iv_t a, iv_t b) {
+    double l1 = dn_mul(a.lo, b.lo), l2 = dn_mul(a.lo, b.hi);
+    double l3 = dn_mul(a.hi, b.lo), l4 = dn_mul(a.hi, b.hi);
+    double lo = l1 < l2 ? l1 : l2; if (l3 < lo) lo = l3; if (l4 < lo) lo = l4;
+    double h1 = up_mul(a.lo, b.lo), h2 = up_mul(a.lo, b.hi);
+    double h3 = up_mul(a.hi, b.lo), h4 = up_mul(a.hi, b.hi);
+    double hi = h1 > h2 ? h1 : h2; if (h3 > hi) hi = h3; if (h4 > hi) hi = h4;
+    return (iv_t){ lo, hi };
+}
+static inline iv_t iv_div(iv_t a, iv_t b) {
+    double l1 = dn_div(a.lo, b.lo), l2 = dn_div(a.lo, b.hi);
+    double l3 = dn_div(a.hi, b.lo), l4 = dn_div(a.hi, b.hi);
+    double lo = l1 < l2 ? l1 : l2; if (l3 < lo) lo = l3; if (l4 < lo) lo = l4;
+    double h1 = up_div(a.lo, b.lo), h2 = up_div(a.lo, b.hi);
+    double h3 = up_div(a.hi, b.lo), h4 = up_div(a.hi, b.hi);
+    double hi = h1 > h2 ? h1 : h2; if (h3 > hi) hi = h3; if (h4 > hi) hi = h4;
+    return (iv_t){ lo, hi };
+}
+static inline iv_t iv_sqrt_v(iv_t a) {
+    return (iv_t){ a.lo > 0.0 ? dn_sqrt(a.lo) : 0.0, a.hi > 0.0 ? up_sqrt(a.hi) : 0.0 };
+}
+
+/* Zero-libm outward sin/cos on [0, pi/2] and [0, pi] (pure FE_UPWARD) */
+static void sin_cos_q1(double x, double *s_lo, double *s_hi, double *c_lo, double *c_hi) {
+    if (x <= 0.0) { *s_lo = 0.0; *s_hi = 0.0; *c_lo = 1.0; *c_hi = 1.0; return; }
+    iv_t xv = iv_pt(x), x2 = iv_mul(xv, xv);
+    iv_t st = xv, ss = xv;
+    iv_t ct = iv_pt(1.0), cs = iv_pt(1.0);
+    for (int k = 1; k <= 10; k++) {
+        st = iv_div(iv_mul(st, x2), iv_pt((double)(2 * k) * (double)(2 * k + 1)));
+        ct = iv_div(iv_mul(ct, x2), iv_pt((double)(2 * k - 1) * (double)(2 * k)));
+        if (k & 1) { ss = iv_sub(ss, st); cs = iv_sub(cs, ct); }
+        else       { ss = iv_add(ss, st); cs = iv_add(cs, ct); }
+    }
+    iv_t srem = iv_div(iv_mul(st, x2), iv_pt(22.0 * 23.0));
+    iv_t crem = iv_div(iv_mul(ct, x2), iv_pt(21.0 * 22.0));
+    *s_lo = dn_sub(ss.lo, srem.hi); if (*s_lo < 0.0) *s_lo = 0.0;
+    *s_hi = up_add(ss.hi, srem.hi); if (*s_hi > 1.0) *s_hi = 1.0;
+    *c_lo = dn_sub(cs.lo, crem.hi); if (*c_lo < 0.0) *c_lo = 0.0;
+    *c_hi = up_add(cs.hi, crem.hi); if (*c_hi > 1.0) *c_hi = 1.0;
 }
 
 static inline void sin_cos_iv(double x, double *s_lo, double *s_hi, double *c_lo, double *c_hi) {
-    fesetround(FE_TONEAREST);
-    double s = sin(x);
-    double c = cos(x);
-    fesetround(FE_UPWARD);
-    const double pad = 64.0 * DBL_EPSILON;
-    *s_lo = dn_sub(s, pad);
-    *s_hi = up_add(s, pad);
-    if (*s_lo < -1.0) *s_lo = -1.0;
-    if (*s_hi > 1.0) *s_hi = 1.0;
-    *c_lo = dn_sub(c, pad);
-    *c_hi = up_add(c, pad);
-    if (*c_lo < -1.0) *c_lo = -1.0;
-    if (*c_hi > 1.0) *c_hi = 1.0;
+    double hp_lo = dn_mul(0.5, PI_LO);
+    double hp_hi = up_mul(0.5, PI_UP);
+    if (x <= 0.0) { *s_lo = 0.0; *s_hi = 0.0; *c_lo = 1.0; *c_hi = 1.0; return; }
+    if (x >= PI_UP) { *s_lo = 0.0; *s_hi = 0.0; *c_lo = -1.0; *c_hi = -1.0; return; }
+    if (x <= hp_lo) { sin_cos_q1(x, s_lo, s_hi, c_lo, c_hi); return; }
+    if (x >= hp_hi) {
+        double y_lo = dn_sub(PI_LO, x); if (y_lo < 0.0) y_lo = 0.0;
+        double y_hi = up_sub(PI_UP, x); if (y_hi < 0.0) y_hi = 0.0;
+        double sl1, sh1, cl1, ch1, sl2, sh2, cl2, ch2;
+        sin_cos_q1(y_lo, &sl1, &sh1, &cl1, &ch1);
+        sin_cos_q1(y_hi, &sl2, &sh2, &cl2, &ch2);
+        *s_lo = sl1 < sl2 ? sl1 : sl2;
+        *s_hi = sh1 > sh2 ? sh1 : sh2;
+        double ca = ch1 > ch2 ? ch1 : ch2;
+        double cb = cl1 < cl2 ? cl1 : cl2;
+        *c_lo = -ca; *c_hi = -cb;
+        return;
+    }
+    double sl1, sh1, cl1, ch1;
+    sin_cos_q1(hp_lo, &sl1, &sh1, &cl1, &ch1);
+    *s_lo = sl1; *s_hi = 1.0;
+    *c_lo = -ch1; *c_hi = ch1;
+}
+
+static iv_t iv_atan_pos(iv_t u) {
+    if (u.hi <= 0.0) return iv_pt(0.0);
+    if (u.lo < 0.0) u.lo = 0.0;
+    if (u.lo > 1.0) {
+        iv_t inv = iv_div(iv_pt(1.0), u);
+        iv_t a = iv_atan_pos(inv);
+        iv_t hp = { dn_mul(0.5, PI_LO), up_mul(0.5, PI_UP) };
+        iv_t r = iv_sub(hp, a);
+        if (r.lo < 0.0) r.lo = 0.0;
+        return r;
+    }
+    iv_t w = u;
+    for (int j = 0; j < 3; j++) {
+        iv_t d = iv_add(iv_pt(1.0), iv_sqrt_v(iv_add(iv_pt(1.0), iv_mul(w, w))));
+        w = iv_div(w, d);
+    }
+    iv_t w2 = iv_mul(w, w), p = w, s = iv_pt(0.0);
+    for (int k = 0; k < 12; k++) {
+        iv_t t = iv_div(p, iv_pt((double)(2 * k + 1)));
+        s = (k & 1) ? iv_sub(s, t) : iv_add(s, t);
+        p = iv_mul(p, w2);
+    }
+    iv_t rem = iv_div(p, iv_pt(25.0));
+    iv_t r = { dn_sub(s.lo, rem.hi), up_add(s.hi, rem.hi) };
+    r = iv_mul(iv_pt(8.0), r);
+    if (r.lo < 0.0) r.lo = 0.0;
+    return r;
 }
 
 static inline double atan2_iv_up(double y_lo, double y_hi, double x_lo, double x_hi) {
@@ -101,15 +236,45 @@ static inline double atan2_iv_up(double y_lo, double y_hi, double x_lo, double x
     if (y_lo < 0.0) y_lo = 0.0;
     double y_use = (x_lo < 0.0) ? y_lo : y_hi;
     double x_use = x_lo;
-    if (y_use <= 0.0) {
-        return (x_use >= 0.0) ? 0.0 : PI_UP;
+    if (y_use <= 0.0) return (x_use >= 0.0) ? 0.0 : PI_UP;
+    if (x_use == 0.0) return up_mul(0.5, PI_UP);
+    if (x_use > 0.0) {
+        double r_up = up_div(y_use, x_use);
+        double a = iv_atan_pos(iv_pt(r_up)).hi;
+        return a > PI_UP ? PI_UP : a;
+    } else {
+        double r_dn = dn_div(y_use, -x_use);
+        double a_lo = iv_atan_pos(iv_pt(r_dn)).lo;
+        double res = up_sub(PI_UP, a_lo);
+        return res > PI_UP ? PI_UP : res;
     }
-    fesetround(FE_TONEAREST);
-    double a = atan2(y_use, x_use);
-    fesetround(FE_UPWARD);
-    double res = up_add(a, up_mul(64.0 * DBL_EPSILON, up_add(1.0, PI_UP)));
-    if (res > PI_UP) res = PI_UP;
-    return res;
+}
+
+/* Cancellation-free outward tanh(x) for x >= 0 using u = 2x/256, d = e^u - 1, d_{m+1} = 2d + d^2 */
+static iv_t iv_tanh_nonneg(double x_lo, double x_hi) {
+    if (x_hi <= 0.0) return iv_pt(0.0);
+    if (x_lo < 0.0) x_lo = 0.0;
+    if (x_lo >= 25.0) return (iv_t){ next_down_pos(1.0), 1.0 };
+    double u_hi_cap = x_hi >= 25.0 ? 25.0 : x_hi;
+    iv_t u = { dn_mul(x_lo, 2.0 / 256.0), up_mul(u_hi_cap, 2.0 / 256.0) };
+    iv_t term = u, sum = u;
+    for (int k = 2; k <= 12; k++) {
+        term = iv_div(iv_mul(term, u), iv_pt((double)k));
+        sum = iv_add(sum, term);
+    }
+    iv_t rmax = iv_div(iv_mul(term, u), iv_pt(13.0));
+    /* Remainder <= term * u / (13 * (1 - u/14)) < rmax / (1 - 0.2/14) <= 1.02 * rmax */
+    rmax.hi = up_mul(rmax.hi, 1.02);
+    iv_t d = { sum.lo, up_add(sum.hi, rmax.hi) };
+    for (int m = 0; m < 8; m++) {
+        iv_t d2 = iv_mul(d, d);
+        d = iv_add(iv_mul(iv_pt(2.0), d), d2);
+    }
+    iv_t t = iv_div(d, iv_add(iv_pt(2.0), d));
+    if (x_hi >= 25.0 && t.hi < 1.0) t.hi = 1.0;
+    if (t.lo < 0.0) t.lo = 0.0;
+    if (t.hi > 1.0) t.hi = 1.0;
+    return t;
 }
 
 /* ---------------- angular: oblate tridiagonal with Schur tail ---------------- */
@@ -160,7 +325,7 @@ static void ang_mat_build(AngMat *M, int l, int p, double c2_lo, double c2_hi, i
         M->e_pt[j] = eh;
         if (eh > M->emax) M->emax = eh;
         double w = up_sub(eh, el); if (w > M->ewid) M->ewid = w;
-        double ad = fabs(M->d_lo[j]); if (fabs(M->d_hi[j]) > ad) ad = fabs(M->d_hi[j]);
+        double ad = sw_fabs(M->d_lo[j]); if (sw_fabs(M->d_hi[j]) > ad) ad = sw_fabs(M->d_hi[j]);
         if (ad > M->dmax) M->dmax = ad;
     }
 }
@@ -182,11 +347,11 @@ static int ang_sturm_count_ub(const AngMat *M, double lam, long long *rows) {
     double gap = dn_sub(M->tail_lb, lam);
     if (gap <= 0.0) return -1;
     double schur_hi = up_div(M->e2_hi[M->N - 1], gap);
-    double alam = fabs(lam) + 1.0;
+    double alam = sw_fabs(lam) + 1.0;
     double delta = up_add(up_add(up_mul(0x1p-49, up_add(up_add(up_add(M->dmax, schur_hi), alam), up_mul(2.0, M->emax))),
                                  up_mul(2.0, M->ewid)), 1e-150);
     double mu = up_add(lam, delta);
-    double delta2 = up_add(up_add(up_mul(0x1p-49, up_add(up_add(up_add(M->dmax, schur_hi), fabs(mu) + 1.0), up_mul(2.0, M->emax))),
+    double delta2 = up_add(up_add(up_mul(0x1p-49, up_add(up_add(up_add(M->dmax, schur_hi), sw_fabs(mu) + 1.0), up_mul(2.0, M->emax))),
                                   up_mul(2.0, M->ewid)), 1e-150);
     if (delta2 > delta) mu = up_add(lam, delta2);
     *rows += M->N;
@@ -278,12 +443,8 @@ static inline void phase_step_neg_up(PruferPhase *ph, double h_lo, double h_hi, 
     double K_lo = dn_sqrt(dn_mul(P_lo, m2)), K_hi = up_sqrt(up_mul(P_lo, m2));
     double om_lo = dn_sqrt(dn_div(m2, P_lo)), om_hi = up_sqrt(up_div(m2, P_lo));
     double x_lo = dn_mul(om_lo, h_lo), x_hi = up_mul(om_hi, h_hi);
-    double T_lo = tanh(x_lo), T_hi = tanh(x_hi);
-    T_lo = dn_sub(dn_mul(T_lo, 1.0 - 16.0 * DBL_EPSILON), 1e-300);
-    T_hi = up_add(up_mul(T_hi, 1.0 + 16.0 * DBL_EPSILON), 1e-300);
-    if (T_lo < 0.0) T_lo = 0.0;
-    if (T_hi > 1.0) T_hi = 1.0;
-    if (T_lo > T_hi) T_lo = T_hi;
+    iv_t T_iv = iv_tanh_nonneg(x_lo, x_hi);
+    double T_lo = T_iv.lo, T_hi = T_iv.hi;
     double iK_lo = dn_div(1.0, K_hi), iK_hi = up_div(1.0, K_lo);
     double s_lo, s_hi, c_lo, c_hi;
     sin_cos_iv(ph->rem, &s_lo, &s_hi, &c_lo, &c_hi);
@@ -327,7 +488,7 @@ static int radial_zeros_ub(int l, int p, double Lam_lb, double c2_hi, double s0_
     double w2 = (A > c2_hi) ? A : c2_hi;
     if (qmax < w2) w2 = qmax;
     double phase = up_mul(up_sqrt(w2), s0_hi);
-    int S = (int)ceil(fac * phase) + 16;
+    int S = sw_ceil_int(fac * phase) + 16;
     double h = up_div(s0_hi, (double)S);
     PruferPhase ph;
     ph.k_pi = 0;
@@ -373,7 +534,7 @@ static long long column_count(int l, int p, double c2_lo, double c2_hi, double s
     double ll = (double)l * (double)(l + 1);
     double Lam_cap = up_add(up_add(up_mul(c2_hi, up_mul(s0_hi, s0_hi)), ll), 1.0);
     double target = up_add(up_add(Lam_cap, c2_hi), 400.0);
-    int r_need = (int)ceil(sqrt(target)) + 24;
+    int r_need = sw_ceil_int(up_sqrt(target)) + 24;
     int N = (r_need - (l + p)) / 2 + 12;
     if (N < 16) N = 16;
     AngMat M;
@@ -384,7 +545,7 @@ static long long column_count(int l, int p, double c2_lo, double c2_hi, double s
     int ccap = ang_sturm_count_ub(&M, Lam_cap, rows);
     double lo = dn_sub(dn_sub((double)l * (double)(l + 2), c2_hi), 1.0);
     int clo = ang_sturm_count_ub(&M, lo, rows);
-    double step = 1.0 + fabs(lo) * 1e-9;
+    double step = 1.0 + sw_fabs(lo) * 1e-9;
     while (clo != 0) { lo = dn_sub(lo, step); step = up_mul(step, 2.0); clo = ang_sturm_count_ub(&M, lo, rows); }
     *j0_zero = 0;
     for (int j = 0;; j++) {
@@ -396,7 +557,7 @@ static long long column_count(int l, int p, double c2_lo, double c2_hi, double s
         int z = 0;
         for (int stage = 0; stage < 2; stage++) {
             for (int it = 0; it < 64; it++) {
-                if (up_sub(hi, lo) <= tol * (1.0 + fabs(hi))) break;
+                if (up_sub(hi, lo) <= tol * (1.0 + sw_fabs(hi))) break;
                 double mid = 0.5 * up_add(lo, hi);
                 if (mid <= lo || mid >= hi) break;
                 int cnt = ang_sturm_count_ub(&M, mid, rows);
@@ -424,12 +585,15 @@ static EvalRes eval_nub(double g, double R) {
     fesetround(FE_UPWARD);
     double lam_hi = up_mul(R, R), lam_lo = dn_mul(R, R);
     /* a^2 = g^{-1/2}: certified via a2^2 g vs 1 */
-    fesetround(FE_TONEAREST);
-    double a2n = 1.0 / sqrt(g);
-    fesetround(FE_UPWARD);
-    double a2_lo = a2n, a2_hi = a2n;
-    while (a2_lo > 0.0 && up_mul(up_mul(a2_lo, a2_lo), g) > 1.0) a2_lo = nextafter(a2_lo, 0.0);
-    while (dn_mul(dn_mul(a2_hi, a2_hi), g) < 1.0) a2_hi = nextafter(a2_hi, INFINITY);
+    double a2_lo = sw_sqrt_approx(1.0 / g);
+    if (a2_lo <= 0.0) a2_lo = 1.0;
+    double a2_hi = a2_lo;
+    while (up_mul(up_mul(a2_lo, a2_lo), g) > 1.0) a2_lo = next_down_pos(a2_lo);
+    double a2_next = next_up_pos(a2_lo);
+    while (up_mul(up_mul(a2_next, a2_next), g) <= 1.0) { a2_lo = a2_next; a2_next = next_up_pos(a2_next); }
+    while (dn_mul(dn_mul(a2_hi, a2_hi), g) < 1.0) a2_hi = next_up_pos(a2_hi);
+    double a2_prev = next_down_pos(a2_hi);
+    while (a2_prev > 0.0 && dn_mul(dn_mul(a2_prev, a2_prev), g) >= 1.0) { a2_hi = a2_prev; a2_prev = next_down_pos(a2_prev); }
     double g2_hi = up_mul(g, g), g2_lo = dn_mul(g, g);
     double e2_hi = up_sub(1.0, g2_lo), e2_lo = dn_sub(1.0, g2_hi);
     double c2_hi = up_mul(up_mul(e2_hi, a2_hi), lam_hi);
@@ -486,7 +650,7 @@ int main(int argc, char **argv) {
         EvalRes r = eval_nub(g, R);
         double t1 = omp_get_wtime();
         fesetround(FE_TONEAREST);
-        double weyl = pow(R, 4.0) / 64.0;
+        double weyl = (R * R * R * R) / 64.0;
         printf("{\"mode\":\"eval\",\"gamma\":%.17g,\"k\":%.17g,\"slab_fac\":%.3f,\"N_ub\":%lld,\"weyl\":%.6f,"
                "\"N_ub_over_weyl\":%.8f,\"ang_tol\":%.3g,\"tol_fine\":%.3g,\"slab_fine\":%.3g,\"tau\":%.3g,\"tau_z\":%.3g,\"l_end\":%d,\"pairs\":%lld,\"sturm_rows\":%lld,\"slabs\":%lld}\n",
                g, R, SLAB_FAC, r.N_ub, weyl, (double)r.N_ub / weyl, ANG_TOL, ANG_TOL_FINE, SLAB_FAC_FINE, REM_TAU, REM_TAU_Z, r.l_end, r.pairs, r.rows, r.slabs);
@@ -494,7 +658,7 @@ int main(int argc, char **argv) {
         return 0;
     }
     if (strcmp(argv[1], "cover") == 0 && argc >= 6) {
-        double ga = nextafter(atof(argv[2]), 0.0), gb = nextafter(atof(argv[3]), 2.0);
+        double ga = next_down_pos(atof(argv[2])), gb = next_up_pos(atof(argv[3]));
         double k_start = atof(argv[4]), k_end = atof(argv[5]);
         if (argc > 6) SLAB_FAC = atof(argv[6]);
         if (argc > 7) omp_set_num_threads(atoi(argv[7]));

@@ -11,7 +11,7 @@ PAPER_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 WORK="${1:-${PAPER_DIR}/build_work}"
 mkdir -p "$WORK"
 
-CFLAGS="-std=c99 -D_XOPEN_SOURCE=700 -frounding-math -fno-fast-math -ffp-contract=off -mno-fma -fno-builtin"
+CFLAGS="-std=c99 -D_XOPEN_SOURCE=700 -mfpmath=sse -msse2 -frounding-math -fno-fast-math -ffp-contract=off -mno-fma -fno-builtin"
 
 cmp_eq() {
     if ! cmp -s "$1" "$2"; then
@@ -24,10 +24,15 @@ cmp_eq() {
 build_and_audit() {
     local name="$1"
     local extra="${2:-}"
+    local strict_nolibm="${3:-0}"
     local short="${name#polya_4d_oblate_}"
     for opt in O0 O2; do
         local bin="$WORK/${short}_${opt}"
-        gcc $CFLAGS $extra -"$opt" "$SCRIPT_DIR/${name}.c" -o "$bin" -lm
+        local link_lm="-lm"
+        if [ "$strict_nolibm" -eq 1 ]; then
+            link_lm=""
+        fi
+        gcc $CFLAGS $extra -"$opt" "$SCRIPT_DIR/${name}.c" -o "$bin" $link_lm
         local fma
         fma=$(objdump -d "$bin" | grep -cE 'vfmadd|vfmsub|vfnmadd|vfnmsub' || true)
         printf "FMA %s_%s: %s\n" "$name" "$opt" "$fma"
@@ -35,18 +40,30 @@ build_and_audit() {
             echo "ERROR: FMA instruction detected in ${name}_${opt}" >&2
             exit 1
         fi
+        if [ "$strict_nolibm" -eq 1 ]; then
+            local hwsqrt x87 libm_dyn libm_sym
+            hwsqrt=$(objdump -d "$bin" | grep -cE '\t(sqrtsd|sqrtss)\b' || true)
+            x87=$(objdump -d "$bin" | grep -cE '\t(fld|fst|fadd|fmul|fdiv|fsub|fchs|fsqrt|fsin|fcos|fptan|fpatan)[a-z]*\b' || true)
+            libm_dyn=$(readelf -d "$bin" | grep -c 'libm\.so' || true)
+            libm_sym=$(nm -u "$bin" | grep -cE '\b(sin|cos|tan|asin|acos|atan|atan2|sinh|cosh|tanh|asinh|acosh|atanh|exp|log|log10|pow|cbrt|hypot|sqrt|floor|ceil|fabs)@' || true)
+            printf "STRICT %s_%s: hwsqrt=%s x87=%s libm_dyn=%s libm_sym=%s\n" "$name" "$opt" "$hwsqrt" "$x87" "$libm_dyn" "$libm_sym"
+            if [ "$hwsqrt" -ne 0 ] || [ "$x87" -ne 0 ] || [ "$libm_dyn" -ne 0 ] || [ "$libm_sym" -ne 0 ]; then
+                echo "ERROR: strict zero-libm/hwsqrt/x87 check failed in ${name}_${opt}" >&2
+                exit 1
+            fi
+        fi
     done
 }
 
-build_and_audit polya_4d_oblate_pancake_floor_cert
-build_and_audit polya_4d_oblate_pancake_slice_cert
-build_and_audit polya_4d_oblate_thin_tail_cert
-build_and_audit polya_4d_oblate_nearball_tail_cert
-build_and_audit polya_4d_oblate_ball_transfer_cert
-build_and_audit polya_4d_oblate_tail_cert
-build_and_audit polya_4d_oblate_bridge_cert
-build_and_audit polya_4d_oblate_lowk_cert -fopenmp
-build_and_audit polya_4d_oblate_exact_probe
+build_and_audit polya_4d_oblate_pancake_floor_cert "" 0
+build_and_audit polya_4d_oblate_pancake_slice_cert "" 0
+build_and_audit polya_4d_oblate_thin_tail_cert "" 0
+build_and_audit polya_4d_oblate_nearball_tail_cert "" 0
+build_and_audit polya_4d_oblate_ball_transfer_cert "" 0
+build_and_audit polya_4d_oblate_tail_cert "" 1
+build_and_audit polya_4d_oblate_bridge_cert "" 0
+build_and_audit polya_4d_oblate_lowk_cert "-fopenmp" 1
+build_and_audit polya_4d_oblate_exact_probe "" 0
 
 # 1. Pancake floor: full -O0 == -O2 run
 "$WORK/pancake_floor_cert_O0" > "$WORK/pf_O0.json"
