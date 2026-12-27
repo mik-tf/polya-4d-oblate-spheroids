@@ -42,8 +42,8 @@ build_and_audit() {
         fi
         if [ "$strict_nolibm" -eq 1 ]; then
             local hwsqrt x87 libm_dyn libm_sym
-            hwsqrt=$(objdump -d "$bin" | grep -cE '\t(sqrtsd|sqrtss)\b' || true)
-            x87=$(objdump -d "$bin" | grep -cE '\t(fld|fst|fadd|fmul|fdiv|fsub|fchs|fsqrt|fsin|fcos|fptan|fpatan)[a-z]*\b' || true)
+            hwsqrt=$(objdump -d "$bin" | grep -cE $'\t(sqrtsd|sqrtss)\\b' || true)
+            x87=$(objdump -d "$bin" | grep -cE $'\t(fld|fst|fadd|fmul|fdiv|fsub|fchs|fsqrt|fsin|fcos|fptan|fpatan)[a-z]*\\b' || true)
             libm_dyn=$(readelf -d "$bin" | grep -c 'libm\.so' || true)
             libm_sym=$(nm -u "$bin" | grep -cE '\b(sin|cos|tan|asin|acos|atan|atan2|sinh|cosh|tanh|asinh|acosh|atanh|exp|log|log10|pow|cbrt|hypot|sqrt|floor|ceil|fabs)@' || true)
             printf "STRICT %s_%s: hwsqrt=%s x87=%s libm_dyn=%s libm_sym=%s\n" "$name" "$opt" "$hwsqrt" "$x87" "$libm_dyn" "$libm_sym"

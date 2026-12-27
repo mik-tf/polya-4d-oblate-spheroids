@@ -9,11 +9,15 @@ FMA polya_4d_oblate_nearball_tail_cert_O2: 0
 FMA polya_4d_oblate_ball_transfer_cert_O0: 0
 FMA polya_4d_oblate_ball_transfer_cert_O2: 0
 FMA polya_4d_oblate_tail_cert_O0: 0
+STRICT polya_4d_oblate_tail_cert_O0: hwsqrt=0 x87=0 libm_dyn=0 libm_sym=0
 FMA polya_4d_oblate_tail_cert_O2: 0
+STRICT polya_4d_oblate_tail_cert_O2: hwsqrt=0 x87=0 libm_dyn=0 libm_sym=0
 FMA polya_4d_oblate_bridge_cert_O0: 0
 FMA polya_4d_oblate_bridge_cert_O2: 0
 FMA polya_4d_oblate_lowk_cert_O0: 0
+STRICT polya_4d_oblate_lowk_cert_O0: hwsqrt=0 x87=0 libm_dyn=0 libm_sym=0
 FMA polya_4d_oblate_lowk_cert_O2: 0
+STRICT polya_4d_oblate_lowk_cert_O2: hwsqrt=0 x87=0 libm_dyn=0 libm_sym=0
 FMA polya_4d_oblate_exact_probe_O0: 0
 FMA polya_4d_oblate_exact_probe_O2: 0
 pancake_floor -O0 == -O2 SHA-256: bd9cb0a2a010714b471223f4c6bb1c053965ed428889d8e2da27ac224930d3a4 (match=yes)
@@ -22,9 +26,9 @@ thin_slice_180 -O0 == -O2 == pinned SHA-256: 60b045ea4349fa8e36693035661b82efa4e
 thin_tail -O0 == -O2 == pinned SHA-256: fd1ebf8b01f0ccda6af86c4760d433cf339727459e90637c40d5f76cfe78d3d2
 nearball_tail -O0 == -O2 == pinned SHA-256: a64156e91340302dc7c7189ddeb2a54f8f12193f08739650fa6d3540bca3596f
 ball_transfer_20k -O0 == -O2 SHA-256: bc27e3fe42a04f47113c01db86aa8e625d48b77da5cec36aedf0261452c2130c
-tail_945_970 -O0 == -O2 SHA-256: 1f5d1d1524730879db4964553ec58edf022da4e2d3e1d62c16ceb4de085e06bf
+tail_945_970 -O0 == -O2 SHA-256: 897f9780a723c9ddf61a5ecc20e308083b8809096d17fbc05fb0e4ab20bc0a01
 bridge_9675_9700 -O0 == -O2 SHA-256: 66d6a24bc8f7b2e01e4f49416dc336b5ced11e1ff46f44c4a721f2a52d93c61a
-lowk_80_945_k20 -O0 == -O2 SHA-256: ce5c26c621ef2bec3cd78d6ba270f8310ec2bb204f2f95aae12350b146ffcc2c
+lowk_80_945_k20 -O0 == -O2 SHA-256: 7e6d096b1dda384235db29b22f2e34c3fb80f2a44daef0ab58c50e6f35977d8f
 {
   "complete_proof": true,
   "checks_passed": {

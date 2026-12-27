@@ -129,6 +129,14 @@ static double sw_sqrt_up_safe(double a) {
     return r;
 }
 
+static double iv_sqrt_dn(double a) {
+    int old = fegetround();
+    fesetround(FE_UPWARD);
+    double r = dn_sqrt(a);
+    fesetround(old);
+    return r;
+}
+
 static int sw_floor_int(double x) {
     long long k = (long long)x;
     if ((double)k > x) k--;
@@ -407,7 +415,7 @@ static int verify_eup_table(void) {
                 fesetround(FE_UPWARD);
                 double dt_up = dx_up / om2_dn, drop_up = dt_up * diff_up;
                 fesetround(FE_DOWNWARD);
-                double v_lin = v - drop_up, v_flr = sqrt(qmin);
+                double v_lin = v - drop_up, v_flr = iv_sqrt_dn(qmin);
                 v = v_lin > v_flr ? v_lin : v_flr;
             }
         }
@@ -428,7 +436,7 @@ static int verify_eup_table(void) {
             double d_hi_inv_dn = 1.0 / op2_up;
             double R_lo_new = R_lo + (h2 * d_hi_inv_dn) * P_lo_new;
             double qlo_x = x * (1.0 + 0.5 * eps * x);
-            s1_lo = s1_lo + (sqrt(qlo_x) * d_hi_inv_dn) * h2;
+            s1_lo = s1_lo + (iv_sqrt_dn(qlo_x) * d_hi_inv_dn) * h2;
 
             double sub_dn = ((h2 * d_hi_inv_dn) * qlo_x) * R_lo;
             fesetround(FE_UPWARD);
